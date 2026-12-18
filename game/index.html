@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tide &amp; Ember — Lantern Duel</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="sky" aria-hidden="true"></div>
+
+<main id="table">
+  <header id="keeper-bar" class="duelist-bar"></header>
+  <section id="keeper-hand" class="hand-row keeper" aria-label="The Lantern Keeper's hand, face up"></section>
+
+  <section id="middle">
+    <div id="deck-pile" class="pile"></div>
+    <div id="banner">
+      <div id="turn-label">Tide &amp; Ember</div>
+      <div id="log-line">Light your lantern, duelist.</div>
+      <div id="controls">
+        <button id="play-button" type="button">Play card ⏎</button>
+        <button id="end-button" type="button">End turn ␣</button>
+        <button id="restart-button" type="button">Restart R</button>
+        <button id="mute-button" type="button">Sound M</button>
+      </div>
+    </div>
+    <div id="discard-pile" class="pile"></div>
+  </section>
+
+  <section id="player-hand" class="hand-row player" aria-label="Your hand"></section>
+  <footer id="player-bar" class="duelist-bar"></footer>
+</main>
+
+<div id="floaters" aria-hidden="true"></div>
+
+<div id="overlay">
+  <div id="overlay-card">
+    <div id="overlay-glyphs">▲ ● ◆ ✦</div>
+    <h1 id="overlay-title">Tide &amp; Ember</h1>
+    <p id="overlay-subtitle">— Lantern Duel —</p>
+    <div id="overlay-fan"></div>
+    <p id="overlay-text"></p>
+    <div id="overlay-stats"></div>
+    <button id="overlay-button" type="button">Light the lanterns ▶</button>
+    <p id="overlay-keys">Click a card, click again to play · keys 1–5 select · Enter plays · Space ends turn · R restarts</p>
+  </div>
+</div>
+
+<script src="cards.js"></script>
+<script src="ai.js"></script>
+<script src="audio.js"></script>
+<script src="render.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
