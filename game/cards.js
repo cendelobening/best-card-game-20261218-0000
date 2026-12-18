@@ -9,6 +9,21 @@ const SUITS = {
   gale:  { name: 'Gale',  glyph: '✦', colour: '#9fe870', deep: '#2e5c1e', tagline: 'fast hands, cheap tricks' },
 };
 
+/* The element counter cycle: each suit hunts the next one round the
+   harbour. Play a suit that counters the foe's last-played suit and
+   the card lands +2 harder — Ember burns Gale, Gale erodes Stone,
+   Stone dams Tide, Tide douses Ember. */
+const ELEMENT_COUNTERS = { ember: 'gale', gale: 'stone', stone: 'tide', tide: 'ember' };
+const COUNTER_BONUS = 2;
+
+function elementCounterBonus(cardSuit, foeLastSuit) {
+  return foeLastSuit && ELEMENT_COUNTERS[cardSuit] === foeLastSuit ? COUNTER_BONUS : 0;
+}
+
+function counterHunterOf(suit) {
+  return Object.keys(ELEMENT_COUNTERS).find((s) => ELEMENT_COUNTERS[s] === suit);
+}
+
 /* kind: strike = damage, ward = shield, mend = heal, draw = draw cards,
    drain = damage + heal, surge = damage that grows with your shield. */
 const CARD_TEMPLATES = [

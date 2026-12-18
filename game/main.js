@@ -42,8 +42,9 @@ function freshGame(random) {
     discard: [], turn: 'player', round: 1,
     selected: -1, busy: false, over: false,
     playerSuitsPlayed: [], keeperSuitsPlayed: [],
+    playerLastSuit: null, keeperLastSuit: null,
     playerScore: 0, keeperScore: 0, cardsPlayed: 0,
-    log: 'Your turn — chain one suit twice for +2 resonance!',
+    log: 'Your turn — chain one suit for resonance, counter her last suit for +2!',
     highlightUid: null, dealtUids: [],
   };
   drawCards(state.player, 5, state.dealtUids);
@@ -64,16 +65,27 @@ function resolveCard(side, card) {
   const self = side === 'player' ? state.player : state.keeper;
   const foe = side === 'player' ? state.keeper : state.player;
   const suitsPlayed = side === 'player' ? state.playerSuitsPlayed : state.keeperSuitsPlayed;
-  const resonance = suitsPlayed.includes(card.suit) ? RESONANCE_BONUS : 0;
+  /* Resonance chain escalates: the second card of a suit this turn
+     lands +2, the third +4 — the chain chip on the table counts it. */
+  const chainCount = suitsPlayed.filter((s) => s === card.suit).length;
+  const resonance = chainCount * RESONANCE_BONUS;
+  /* Element counter: your suit hunts the foe's last-played suit. */
+  const foeLastSuit = side === 'player' ? state.keeperLastSuit : state.playerLastSuit;
+  const counter = elementCounterBonus(card.suit, foeLastSuit);
+  const comboBonus = resonance + counter;
   suitsPlayed.push(card.suit);
+  if (side === 'player') state.playerLastSuit = card.suit; else state.keeperLastSuit = card.suit;
   self.light -= card.cost;
   state.cardsPlayed += 1;
   state.discard.push(card);
   const who = side === 'player' ? 'You play' : 'Keeper plays';
-  let note = who + ' ' + SUITS[card.suit].glyph + ' ' + card.name + (resonance ? ' — RESONANCE +' + resonance + '!' : '.');
+  let note = who + ' ' + SUITS[card.suit].glyph + ' ' + card.name +
+    (resonance ? ' — RESONANCE CHAIN ×' + (chainCount + 1) + ' +' + resonance + '!' : '') +
+    (counter ? ' — COUNTER +' + counter + ' vs her ' + SUITS[foeLastSuit].name + '!' : '') +
+    (comboBonus ? '' : '.');
 
   if (card.kind === 'strike' || card.kind === 'drain' || card.kind === 'surge') {
-    let damage = card.power + resonance;
+    let damage = card.power + comboBonus;
     if (card.kind === 'surge') damage += Math.floor(self.shield / 2);
     const hit = dealDamage(self, foe, damage, side === 'player');
     note += ' ' + damage + ' damage' + (hit.absorbed ? ' (' + hit.absorbed + ' blocked)' : '') + '.';
@@ -86,25 +98,25 @@ function resolveCard(side, card) {
       note += ' Heals ' + healed + '.';
     }
   } else if (card.kind === 'ward') {
-    const gained = Math.min(SHIELD_CAP - self.shield, card.power + resonance);
+    const gained = Math.min(SHIELD_CAP - self.shield, card.power + comboBonus);
     self.shield += gained;
     note += ' +' + gained + ' shield.';
     spawnFloater('⛨ +' + gained, '#9fd8ff', document.getElementById(side === 'player' ? 'player-bar' : 'keeper-bar'));
   } else if (card.kind === 'mend') {
-    const healed = Math.min(self.maxHp - self.hp, card.power + resonance);
+    const healed = Math.min(self.maxHp - self.hp, card.power + comboBonus);
     self.hp += healed;
     note += ' Heals ' + healed + ' life.';
     spawnFloater('✚ +' + healed, '#9fe870', document.getElementById(side === 'player' ? 'player-bar' : 'keeper-bar'));
     LanternAudio.heal();
   } else if (card.kind === 'draw') {
-    const count = card.power + (resonance ? 1 : 0);
+    const count = card.power + (comboBonus ? 1 : 0);
     drawCards(self, count, side === 'player' ? state.dealtUids : null);
     note += ' Draws ' + count + '.';
   }
   if (card.bonusDraw) drawCards(self, card.bonusDraw, side === 'player' ? state.dealtUids : null);
   if (card.bonusShield) self.shield = Math.min(SHIELD_CAP, self.shield + card.bonusShield);
   if (card.bonusLight) self.light = Math.min(self.maxLight + 2, self.light + card.bonusLight);
-  if (resonance) LanternAudio.resonance(); else LanternAudio.playCard(card.suit);
+  if (comboBonus) LanternAudio.resonance(); else LanternAudio.playCard(card.suit);
   state.log = note;
   checkGameOver();
 }
@@ -146,9 +158,12 @@ function selectCard(index) {
   LanternAudio.selectCard();
   const card = state.player.hand[index];
   if (card) {
-    const chain = state.playerSuitsPlayed.includes(card.suit);
+    const chainCount = state.playerSuitsPlayed.filter((s) => s === card.suit).length;
+    const counter = elementCounterBonus(card.suit, state.keeperLastSuit);
+    const bonus = chainCount * RESONANCE_BONUS + counter;
     state.log = SUITS[card.suit].glyph + ' ' + card.name + ' — ' + card.text +
-      (chain ? ' Resonance ready: +' + RESONANCE_BONUS + '!' : ' Click again or press Enter to play.');
+      (bonus ? ' Combo ready: +' + bonus + (counter ? ' (counter!)' : ' (resonance chain!)') +
+        ' Click again to unleash.' : ' Click again or press Enter to play.');
   }
   renderAll();
 }
@@ -207,9 +222,12 @@ function renderAll() {
     { highlightUid: state.highlightUid });
   renderHandRow(document.getElementById('player-hand'), state.player,
     { keyHints: true, selectedIndex: state.selected, dimUnaffordable: state.turn === 'player',
-      dealtUids: state.dealtUids, onCardClick: selectCard });
+      dealtUids: state.dealtUids, onCardClick: selectCard,
+      resonanceSuits: state.turn === 'player' ? state.playerSuitsPlayed : [],
+      counterSuit: state.turn === 'player' ? state.keeperLastSuit : null });
   state.dealtUids = [];
   renderPiles(state);
+  renderComboChips(state);
   document.getElementById('turn-label').textContent = state.over
     ? (state.keeper.hp <= 0 ? '🏆 Victory!' : '🌊 The tide takes you…')
     : state.turn === 'player' ? '⚔ Your turn · Round ' + state.round : '🏮 Keeper’s turn · Round ' + state.round;
@@ -236,9 +254,9 @@ function showOverlay(screen) {
     title.textContent = 'Tide & Ember';
     subtitle.textContent = '— Lantern Duel —';
     text.textContent = 'Duel the Lantern Keeper across a night-harbour table. Spend 4 light a turn, ' +
-      'chain two cards of one suit for +2 resonance, and read her face-up hand to counter what is coming. ' +
-      'First lantern to go dark loses — 30 life each.';
-    stats.textContent = '▲ Ember burns · ● Tide mends · ◆ Stone walls · ✦ Gale darts';
+      'chain one suit for an escalating resonance bonus, and counter her last-played suit for +2. ' +
+      'Her hand is face-up — read it. First lantern to go dark loses, 30 life each.';
+    stats.textContent = '▲ Ember ▸ ✦ Gale ▸ ◆ Stone ▸ ● Tide ▸ ▲ Ember · counter = +2';
     button.textContent = 'Light the lanterns ▶';
   } else if (screen === 'win') {
     title.textContent = '🏆 Victory!';
@@ -280,8 +298,10 @@ function stageScreenshotState(screen) {
   state.keeper.hp = 17; state.keeper.shield = 5; state.keeper.light = 4;
   state.playerScore = 21; state.keeperScore = 14; state.round = 4;
   state.playerSuitsPlayed = ['ember'];
+  state.playerLastSuit = 'ember';
+  state.keeperLastSuit = 'ember';
   state.selected = 1;
-  state.log = '▲ Spark Jab — resonance ready: +2! Her ▲ Lantern Nova (10) is coming: wall up or finish her.';
+  state.log = '▲ Spark Jab chains +2 · ● Tide counters her ▲ Ember · her Lantern Nova (10) is coming!';
   state.discard = pick(['gale-dart', 'tide-splash', 'stone-pebble', 'ember-spark', 'tide-deep', 'gale-gust']);
   if (screen === 'win') {
     state.keeper.hp = 0; state.player.hp = 13; state.playerScore = 38; state.cardsPlayed = 17;

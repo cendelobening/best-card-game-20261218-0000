@@ -24,6 +24,10 @@ function scoreAiCard(card, state) {
   if (state.keeperSuitsPlayed.includes(card.suit)) score += 2.4;
   else if (self.hand.some((c) => c !== card && c.suit === card.suit && c.cost + card.cost <= self.light)) score += 1.1;
 
+  /* Element counter: a suit that hunts the Tidecaller's last-played
+     suit lands +2, so she reaches for the counter when it is live. */
+  if (elementCounterBonus(card.suit, state.playerLastSuit)) score += 2.2;
+
   if (card.kind === 'strike' || card.kind === 'drain' || card.kind === 'surge') {
     const throughShield = Math.max(0, card.power - foe.shield);
     if (throughShield >= foe.hp) score += 100;              // lethal: take it
